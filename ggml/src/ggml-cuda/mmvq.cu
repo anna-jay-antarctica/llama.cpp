@@ -1350,6 +1350,12 @@ static void mul_mat_vec_q_switch_ncols_dst(
     const int     blocks_per_iter_1warp = vdr * warp_size / qi;
 
     const auto should_use_small_k = [&](int c_ncols_dst) {
+        // On Pascal DP4A the two-warp kernel can share Q8_1 loads across two Q8_0 rows even for large K.
+        // Both rows are read before the store bounds check.
+        if (type == GGML_TYPE_Q8_0 && table_id == MMVQ_PARAMETERS_PASCAL_DP4A && c_ncols_dst == 1 && !has_ids) {
+            return nrows_x % 2 == 0;
+        }
+
         // When K is small, increase rows_per_block to match nwarps so each warp has more work to do
         // Trigger when the full thread block covers all K blocks in a single loop iteration and few threads remain idle.
         const int  nwarps = calc_nwarps(type, c_ncols_dst, table_id);

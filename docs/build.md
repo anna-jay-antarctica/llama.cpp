@@ -310,6 +310,12 @@ Consider setting `CUDA_SCALE_LAUNCH_QUEUES=4x`, which increases the CUDA command
 Override default, speed-optimized compute types for cuBLAS matrix multiplications.
 Legal values: `auto`, `f16`, `fp16`, `bf16`, `f32`, `fp32`.
 
+#### GGML_CUDA_PASCAL_GRAPHS
+
+Set `GGML_CUDA_PASCAL_GRAPHS=1` to try CUDA Graphs on devices with compute capability 6.1, such as the P104-100. This is experimental and requires a build with `GGML_CUDA_GRAPHS=ON`. Graph capture is disabled by default on Pascal. `GGML_CUDA_DISABLE_GRAPHS` takes precedence.
+
+For SM 6.1, use a CUDA 12 toolkit that still supports Pascal and set `-DCMAKE_CUDA_ARCHITECTURES=61`. Single-column Q8_0 matrix-vector products with an even number of rows automatically use two rows per block on Pascal DP4A. The one-row path handles odd row counts.
+
 #### GGML_CUDA_MMQ_PREC
 
 Override the activation precision that the model requests for NVFP4 and MXFP4 matrix multiplications.
