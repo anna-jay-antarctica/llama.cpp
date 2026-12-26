@@ -1535,6 +1535,7 @@ static bool check_dory2_cache(const size_t seed, const float stdev, const std::v
     };
     const config configs[] = {
         { 1, "per_loop",  GGML_TYPE_F16,  -1 },
+        { 2, "per_loop",  GGML_TYPE_F16,  -1 },
         { 3, "per_loop",  GGML_TYPE_Q8_0,  3 },
         { 3, "last_loop", GGML_TYPE_F16,   3 },
         { 4, "last_loop", GGML_TYPE_Q8_0, -1 },

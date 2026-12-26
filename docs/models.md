@@ -12,6 +12,18 @@ llama cli -hf ggml-org/gemma-3-1b-it-GGUF
 
 For NVIDIA-Nemotron-Labs-Dory2.0-4B, use `-hf nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF`.
 
+On one CUDA device, Dory 2.0 can compute loop conditioning once at model load. It keeps separate FP32 vectors for each execution of a shared layer. Adjacent Q8_0 weights in V, K, Q order can also share a single projection without changing the GGUF. With active LoRA adapters the graph computes the conditioning and projections separately. Set `LLAMA_DORY2_OPT=0` before loading the model to disable both optimizations for comparison.
+
+For example, to run two loops with independent attention caches on a P104-100:
+
+```sh
+llama-server -m "$MODEL" -ngl 999 --fit off -c 4096 -np 1 -b 256 -ub 256 -fa off \
+    --no-context-shift --jinja --reasoning on \
+    --override-kv 'dory2.num_loops=int:2,dory2.recurrent_kv_cache_mode=str:per_loop'
+```
+
+Changing the loop count or KV cache mode changes the model computation. Keep both fixed when comparing performance. See also [CUDA Graphs on Pascal](build.md#ggml_cuda_pascal_graphs).
+
 You can use the same CLI invocation to download from other sites, by pointing the `MODEL_ENDPOINT` environment variable to an endpoint compatible with the Hugging Face API.
 `llama.cpp` can also run models you have downloaded locally to your filesystem.
 

@@ -183,6 +183,26 @@ struct llama_model_dory2 : public llama_model_base {
         ggml_tensor * adapter_down = nullptr;
     };
 
+    struct layer_values {
+        ggml_tensor * scale        = nullptr;
+        ggml_tensor * beta         = nullptr;
+        ggml_tensor * gate         = nullptr;
+        ggml_tensor * adapter_gate = nullptr;
+    };
+
+    struct loop_values {
+        ggml_tensor * entry_scale = nullptr;
+        ggml_tensor * entry_beta  = nullptr;
+        ggml_tensor * input_mix   = nullptr;
+        ggml_tensor * exit_gate   = nullptr;
+    };
+
+    struct condition_values {
+        ggml_tensor * alpha = nullptr;
+        std::vector<loop_values> loops;
+        std::vector<layer_values> layers;
+    };
+
     uint32_t n_input = 0, n_recurrent = 0, n_output = 0, n_loops = 0;
     uint32_t n_cond = 0, max_loops = 0, adapter_rank = 0;
     bool input_mixing = false;
@@ -194,10 +214,17 @@ struct llama_model_dory2 : public llama_model_base {
     ggml_tensor * entry_norm = nullptr;
     ggml_tensor * state_alpha = nullptr;
 
+    condition_values cached;
+    ggml_context_ptr vkq_ctx;
+    std::vector<ggml_tensor *> vkq;
+
     uint32_t graph_nodes_per_tensor() const override { return 64; }
     uint32_t n_layer_physical() const override { return pattern.size(); }
     int layer_to_physical(int il) const override { return physical.at(il); }
 
+    bool load_tensors(llama_model_loader & ml) override;
+    void prepare_vkq(ggml_backend_buffer_type_t buft);
+    bool cache_conditions(ggml_backend_dev_t dev);
     void load_arch_hparams(llama_model_loader & ml) override;
     void load_arch_tensors(llama_model_loader & ml) override;
     std::unique_ptr<llm_graph_context> build_arch_graph(const llm_graph_params & params) const override;
@@ -206,9 +233,7 @@ struct llama_model_dory2 : public llama_model_base {
         const llama_model_dory2 & model;
 
         graph(const llama_model_dory2 & model, const llm_graph_params & params);
-        ggml_tensor * build_linear(const linear & layer, ggml_tensor * cur);
-        ggml_tensor * build_condition(float progress, float budget);
-        ggml_tensor * build_layer(llm_graph_input_mem_hybrid * inp, ggml_tensor * cur, ggml_tensor * condition, int il);
+        ggml_tensor * build_layer(llm_graph_input_mem_hybrid * inp, ggml_tensor * cur, const layer_values & values, int il);
         ggml_tensor * build_gdp(llm_graph_input_rs * inp, ggml_tensor * cur, int il);
     };
 };

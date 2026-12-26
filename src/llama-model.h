@@ -1160,6 +1160,9 @@ struct llama_model_base : public llama_model {
     // helper: make the prism.hadamard rotation and sign tensors for the folded weights
     void load_tensors_hadamard();
 
+    // Keep generated weights alive and include their buffer in memory_breakdown().
+    void add_tensor_buffer(ggml_context_ptr ctx, ggml_backend_buffer_ptr buffer);
+
     // helper: read the SWA pattern as one flag per layer, or as a period expanded by set_swa_pattern
     void load_swa_pattern(llama_model_loader & ml, uint32_t n_pattern, bool dense_first = false);
 

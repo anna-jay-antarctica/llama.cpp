@@ -2408,6 +2408,12 @@ void llama_model_base::load_hparams_hadamard(llama_model_loader & ml) {
     }
 }
 
+void llama_model_base::add_tensor_buffer(ggml_context_ptr ctx, ggml_backend_buffer_ptr buffer) {
+    std::vector<ggml_backend_buffer_ptr> buffers;
+    buffers.emplace_back(std::move(buffer));
+    pimpl->ctxs_bufs.emplace_back(std::move(ctx), std::move(buffers));
+}
+
 // make one Hadamard matrix per block size and one sign vector per width (the GGUF does not contain them)
 // each tensor goes on the buffer type of its weights (never a CPU extra type), and each transform goes in hdmd.rot or hdmd.inv
 void llama_model_base::load_tensors_hadamard() {
@@ -2508,9 +2514,7 @@ void llama_model_base::load_tensors_hadamard() {
                 }
                 ggml_backend_tensor_set(rotation, data.data(), 0, data.size() * sizeof(float));
 
-                std::vector<ggml_backend_buffer_ptr> buffers;
-                buffers.emplace_back(std::move(buffer));
-                pimpl->ctxs_bufs.emplace_back(std::move(ctx), std::move(buffers));
+                add_tensor_buffer(std::move(ctx), std::move(buffer));
                 rotations.push_back({ block_size, buft, rotation });
                 it = std::prev(rotations.end());
             }
@@ -2553,9 +2557,7 @@ void llama_model_base::load_tensors_hadamard() {
                     }
                     ggml_backend_tensor_set(signs, data.data(), 0, data.size() * sizeof(float));
 
-                    std::vector<ggml_backend_buffer_ptr> buffers;
-                    buffers.emplace_back(std::move(buffer));
-                    pimpl->ctxs_bufs.emplace_back(std::move(ctx), std::move(buffers));
+                    add_tensor_buffer(std::move(ctx), std::move(buffer));
                     st = sign_tensors.emplace(key, signs).first;
                 }
                 sign_tensor = st->second;
