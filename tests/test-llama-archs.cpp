@@ -1600,6 +1600,40 @@ static bool check_dory2_cache(const size_t seed, const float stdev, const std::v
     return true;
 }
 
+static bool check_qwen4_qsa(const size_t seed, const float stdev, const std::vector<ggml_backend_dev_t> & devs) {
+    // Two QSA layers, four cells per pool. At 256 tokens the padded pool count grows past 64.
+    auto metadata = get_gguf_ctx(LLM_ARCH_QWEN4EXP, true, 4);
+    const LLM_KV kv(LLM_ARCH_QWEN4EXP);
+    gguf_set_val_u32(metadata.get(), kv(LLM_KV_CONTEXT_LENGTH).c_str(), 512);
+    gguf_set_val_u32(metadata.get(), kv(LLM_KV_ATTENTION_INDEXER_TOP_K).c_str(), 256);
+    auto model = get_model(metadata.get(), nullptr, seed, stdev, devs);
+    const auto tokens = get_tokens(264, 128, seed);
+    const auto run = [&](bool observe) {
+        auto params = llama_context_default_params();
+        params.n_ctx = params.n_batch = 512;
+        params.n_ubatch = 64;
+        params.n_threads = params.n_threads_batch = 4;
+        params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
+        if (observe) {
+            // The evaluation callback keeps each layer's indexer visible in the reference graph.
+            params.cb_eval = [](ggml_tensor *, bool, void *) { return false; };
+        }
+        llama_context_ptr ctx(llama_init_from_model(model.get(), params));
+        if (!ctx) {
+            throw std::runtime_error("failed to create Qwen4 QSA context");
+        }
+        return get_logits(model.get(), ctx.get(), tokens);
+    };
+    const auto reference = run(true);
+    const auto actual = run(false);
+    const double error = nmse(reference, actual);
+    if (!(error <= 1e-6)) {
+        LOG_ERR("Qwen4 QSA mask transition: NMSE %.2e\n", error);
+        return false;
+    }
+    return true;
+}
+
 static int test_backends(const std::string & arch_filter, const size_t seed, const float stdev, const int verbosity, const char * target_backend) {
     struct user_data_t {
         struct {
@@ -1843,6 +1877,12 @@ static int test_backends(const std::string & arch_filter, const size_t seed, con
                         if (arch == LLM_ARCH_DORY2 && !check_dory2_cache(seed, stdev, dc.devs)) {
                             test_ok = false;
                             status_nmse = "\033[1;31mFAIL\033[0m (cache)";
+                        }
+
+                        if (arch == LLM_ARCH_QWEN4EXP && dc.devs.size() == 1 && !dc.experts &&
+                                dc.split_mode == LLAMA_SPLIT_MODE_LAYER && !check_qwen4_qsa(seed, stdev, dc.devs)) {
+                            test_ok = false;
+                            status_nmse = "\033[1;31mFAIL\033[0m (QSA)";
                         }
 
                         // the k-pool layout is updated in place when drafts are rejected

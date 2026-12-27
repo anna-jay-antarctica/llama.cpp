@@ -863,6 +863,7 @@ public:
     ggml_tensor * new_pool_flat = nullptr; // I32 [kpool*n_new]    view of new_pool_idxs, shared by the QSA layers
     ggml_tensor * new_pool_rep  = nullptr; // I64 [n_new]          cell to write each new pooled key into
     ggml_tensor * new_pool_pos  = nullptr; // I32 [4*n_new]        M-RoPE position of each new block's first member
+    ggml_tensor * all_pools_mask = nullptr; // shared node in this graph, recomputed for each ubatch
 
     const llama_memory_hybrid_idx_context * mctx;
     const uint32_t kpool;
@@ -1035,11 +1036,24 @@ ggml_tensor * llama_model_qwen4exp::graph::build_qsa_sel(
     // scatter the fresh pooled keys into their rep rows, then gather all n_pool of them by cell:
     // the older pools come from the rows earlier ubatches wrote
     ggml_build_forward_expand(gf, kpool_cache.scatter_pooled(pooled_new, inp_kpool->new_pool_rep));
+
+    // When every pool fits, ranking cannot change the visible cells or the tail.
+    // Still update each layer's keys above for later ubatches that need sparse selection.
+    const bool all_pools = n_pool <= hparams.indexer_top_k / kpool && !cparams.flash_attn && cparams.fused_top_k_mask &&
+            inp_kpool->n_group == 0 && model.n_devices() == 1 && !cparams.training && !cparams.cb_eval;
+    if (all_pools && inp_kpool->all_pools_mask) {
+        return inp_kpool->all_pools_mask;
+    }
+
     ggml_tensor * pooled = kpool_cache.gather_pooled(inp_kpool->pool_cells);
     pooled = ggml_reshape_3d(ctx0, pooled, idx_dim, 1, n_pool);
     cb(pooled, "indexer_k", il);
 
-    return build_qsa_mask(inp_kpool, pooled, cur, inp_pos, sel_rows, il);
+    auto * mask = build_qsa_mask(inp_kpool, pooled, cur, inp_pos, sel_rows, il);
+    if (all_pools) {
+        inp_kpool->all_pools_mask = mask;
+    }
+    return mask;
 }
 
 // same as build_qsa_sel, without memory: the ubatch holds the whole sequence
