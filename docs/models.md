@@ -10,6 +10,11 @@ You can use any `llama.cpp`-compatible model from [Hugging Face](https://hugging
 llama cli -hf ggml-org/gemma-3-1b-it-GGUF
 ```
 
+You can use the same CLI invocation to download from other sites, by pointing the `MODEL_ENDPOINT` environment variable to an endpoint compatible with the Hugging Face API.
+`llama.cpp` can also run models you have downloaded locally to your filesystem.
+
+## Dory 2.0 on a P104-100
+
 For NVIDIA-Nemotron-Labs-Dory2.0-4B, use `-hf nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF`.
 
 On one CUDA device, Dory 2.0 can compute loop conditioning once at model load. It keeps separate FP32 vectors for each execution of a shared layer. Adjacent Q8_0 weights in V, K, Q order can also share a single projection without changing the GGUF. With active LoRA adapters the graph computes the conditioning and projections separately. Set `LLAMA_DORY2_OPT=0` before loading the model to disable both optimizations for comparison.
@@ -24,8 +29,26 @@ llama-server -m "$MODEL" -ngl 999 --fit off -c 4096 -np 1 -b 256 -ub 256 -fa off
 
 Changing the loop count or KV cache mode changes the model computation. Keep both fixed when comparing performance. See also [CUDA Graphs on Pascal](build.md#ggml_cuda_pascal_graphs).
 
-You can use the same CLI invocation to download from other sites, by pointing the `MODEL_ENDPOINT` environment variable to an endpoint compatible with the Hugging Face API.
-`llama.cpp` can also run models you have downloaded locally to your filesystem.
+## Qwen4 35B A3B on a P104-100
+
+The [Linux launcher](../scripts/qwen4-p104.sh) uses a single 8 GiB P104-100, host experts and on-demand reads of the large PLE embedding table. The profiles were tested with 32 GiB of system RAM. Use the same `llama-server` build as for Dory 2.0. Run one command at a time:
+
+```sh
+scripts/qwen4-p104.sh q4  "$Q4_MODEL"
+scripts/qwen4-p104.sh mix "$MIX_MODEL"
+scripts/qwen4-p104.sh q4  "$Q4_MODEL"  "$MMPROJ"
+scripts/qwen4-p104.sh mix "$MIX_MODEL" "$MMPROJ"
+```
+
+Pass local GGUF paths. `q4` selects the Q4_K_M profile and `mix` selects the Mix-31G profile. For text the launcher caches experts in 4608 or 4096 MiB of VRAM respectively. Once the cache is full the CPU handles misses. Providing a vision projector runs it on the CPU and uses a static split with the first 30 blocks' routed experts on the CPU. `QWEN_PROFILE=static` or `QWEN_PROFILE=cache` overrides this choice. Both profiles use `--no-op-offload` to avoid transferring host weights for prompt batches.
+
+The launcher defaults to `build-p104/bin/llama-server` and `127.0.0.1:8096`. Set `LLAMA_SERVER`, `QWEN_PORT` or `QWEN_UI` (static UI directory) to override these settings. For a local CUDA toolkit the launcher uses `CUDA_HOME` or the build's `CUDAToolkit_ROOT`. With multiple P104 cards select one by UUID in `CUDA_VISIBLE_DEVICES`.
+
+The launcher enables experimental Pascal graphs; set `GGML_CUDA_PASCAL_GRAPHS=0` to disable them. It defaults to eight threads, `QWEN_REASONING=off` and `QWEN_CHECKPOINTS=0`. Set `QWEN_THREADS` for the thread count and optionally `QWEN_CPU_LIST` for CPU affinity with `taskset`.
+
+On a single device with Flash Attention off, Qwen4 can share one fused QSA mask across attention layers when every padded pool fits the selection budget. Each layer still updates its own index keys. The graph switches to separate masks when ranking can affect the selection.
+
+## Model files and quantization
 
 After downloading a model, use the CLI tools to run it locally - see below.
 
