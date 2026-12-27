@@ -314,7 +314,9 @@ Legal values: `auto`, `f16`, `fp16`, `bf16`, `f32`, `fp32`.
 
 Set `GGML_CUDA_PASCAL_GRAPHS=1` to try CUDA Graphs on devices with compute capability 6.1, such as the P104-100. This is experimental and requires a build with `GGML_CUDA_GRAPHS=ON`. Graph capture is disabled by default on Pascal. `GGML_CUDA_DISABLE_GRAPHS` takes precedence.
 
-For SM 6.1, use a CUDA 12 toolkit that still supports Pascal and set `-DCMAKE_CUDA_ARCHITECTURES=61`. Single-column Q8_0 matrix-vector products with an even number of rows automatically use two rows per block on Pascal DP4A. The one-row path handles odd row counts.
+For SM 6.1, use a CUDA 12 toolkit that still supports Pascal and set `-DCMAKE_CUDA_ARCHITECTURES=61`.
+
+On Pascal DP4A, single-column MMVQ processes two rows per block for dense Q8_0 weights and for both dense and routed Q4_K, Q6_K, IQ3_S and IQ4_XS weights. Odd row counts use one row per block. This selection is independent of CUDA Graphs and applies across model architectures.
 
 #### GGML_CUDA_MMQ_PREC
 

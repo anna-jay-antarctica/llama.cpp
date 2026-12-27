@@ -15481,10 +15481,18 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
         test_cases.emplace_back(new test_mul_mat(GGML_TYPE_Q4_K, GGML_TYPE_F32, m, 2, 1024, { 1, 1 }, { 1, 1 }));
     }
 
-    // Q8_0 decode on Pascal DP4A: paired rows and the single-row fallback for odd M.
+    // Pascal DP4A decode: paired rows and the single-row fallback for odd M.
     for (int k : {256, 3072}) {
         for (int m : {96, 97}) {
             test_cases.emplace_back(new test_mul_mat(GGML_TYPE_Q8_0, GGML_TYPE_F32, m, 1, k, {1, 1}, {1, 1}));
+        }
+    }
+
+    for (ggml_type type : { GGML_TYPE_Q4_K, GGML_TYPE_Q6_K, GGML_TYPE_IQ3_S, GGML_TYPE_IQ4_XS }) {
+        for (int m : { 96, 97 }) {
+            test_cases.emplace_back(new test_mul_mat(type, GGML_TYPE_F32, m, 1, 2048, {1, 1}, {1, 1}));
+            test_cases.emplace_back(new test_mul_mat_id(type, GGML_TYPE_F32, 8, 8, true, m, 1, 2048));
+            test_cases.emplace_back(new test_mul_mat_id(type, GGML_TYPE_F32, 8, 4, false, m, 1, 512, 0, false, true));
         }
     }
 
